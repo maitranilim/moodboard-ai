@@ -7,10 +7,6 @@
  * forbidden from throwing: a provider that is down, rate-limited or has changed
  * its response shape returns an empty array and the cascade moves on.
  *
- * Order matters. `openverse` is first because it has the broadest catalogue and
- * the best relevance for abstract words like "melancholy"; the museum APIs add
- * texture and rarely overlap; `picsum` needs no network round-trip at all and
- * exists so the board is never empty.
  */
 
 /**
@@ -30,13 +26,14 @@
  * @property {boolean} [approximate] true when the image is not a real match
  */
 
-const REQUEST_TIMEOUT_MS = 8000
+const REQUEST_TIMEOUT_MS = 3000
 
 /** File types that do not belong in a photographic grid. */
 const REJECTED_EXTENSIONS = /\.(svg|tiff?|pdf|ogv|webm|mp4|xcf|djvu)(\?|$)/i
 
 /** Combine a caller's abort signal with a per-request timeout. */
-function withTimeout(signal, ms = REQUEST_TIMEOUT_MS) {
+export function withTimeout(signal, ms = REQUEST_TIMEOUT_MS) {
+  if (signal?.aborted) return signal
   const timeout = AbortSignal.timeout(ms)
   if (!signal) return timeout
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout])
@@ -133,7 +130,7 @@ const artic = {
 
     return results.reduce((photos, item) => {
       // Plenty of catalogue records carry no image at all.
-      if (!text(item?.image_id)) return photos
+      if (!item?.is_public_domain || !text(item?.image_id)) return photos
 
       const base = `${iiif}/${item.image_id}/full`
       photos.push({
@@ -168,7 +165,7 @@ const wikimedia = {
       formatversion: '2',
       origin: '*', // anonymous CORS
       generator: 'search',
-      gsrsearch: `${query} filetype:bitmap`,
+      gsrsearch: query.includes(' ') ? `intitle:"${query}" filetype:bitmap` : `${query} filetype:bitmap`,
       gsrnamespace: '6', // File:
       gsrlimit: String(Math.min(limit, 40)),
       gsroffset: String((page - 1) * limit),
@@ -182,32 +179,34 @@ const wikimedia = {
     const data = await getJson(url, signal)
     const pages = Array.isArray(data?.query?.pages) ? data.query.pages : []
 
-    return pages.reduce((photos, item) => {
-      const info = item?.imageinfo?.[0]
-      const src = isUsable(info?.thumburl) ? info.thumburl : info?.url
-      if (!isUsable(src)) return photos
+    return pages
+      .sort((a, b) => a.index - b.index)
+      .reduce((photos, item) => {
+        const info = item?.imageinfo?.[0]
+        const src = isUsable(info?.thumburl) ? info.thumburl : info?.url
+        if (!isUsable(src)) return photos
 
-      const meta = info?.extmetadata ?? {}
-      const title = text(item?.title)
-        .replace(/^File:/, '')
-        .replace(/\.[a-z0-9]+$/i, '')
+        const meta = info?.extmetadata ?? {}
+        const title = text(item?.title)
+          .replace(/^File:/, '')
+          .replace(/\.[a-z0-9]+$/i, '')
 
-      photos.push({
-        id: `wikimedia:${item.pageid}`,
-        provider: 'Wikimedia Commons',
-        src,
-        full: isUsable(info?.url) ? info.url : src,
-        alt: title || query,
-        title: title || 'Untitled',
-        creator: stripTags(meta?.Artist?.value) || 'Unknown',
-        sourceUrl: text(info?.descriptionurl),
-        license: stripTags(meta?.LicenseShortName?.value) || 'See Commons',
-        licenseUrl: text(meta?.LicenseUrl?.value),
-        width: Number(info?.thumbwidth) || 0,
-        height: Number(info?.thumbheight) || 0,
-      })
-      return photos
-    }, [])
+        photos.push({
+          id: `wikimedia:${item.pageid}`,
+          provider: 'Wikimedia Commons',
+          src,
+          full: isUsable(info?.url) ? info.url : src,
+          alt: title || query,
+          title: title || 'Untitled',
+          creator: stripTags(meta?.Artist?.value) || 'Unknown',
+          sourceUrl: text(info?.descriptionurl),
+          license: stripTags(meta?.LicenseShortName?.value) || 'See Commons',
+          licenseUrl: text(meta?.LicenseUrl?.value),
+          width: Number(info?.thumbwidth) || 0,
+          height: Number(info?.thumbheight) || 0,
+        })
+        return photos
+      }, [])
   },
 }
 
@@ -217,17 +216,19 @@ const met = {
   label: 'The Metropolitan Museum of Art',
   homepage: 'https://www.metmuseum.org',
   async search(query, { signal, limit = 8, page = 1 } = {}) {
-    const searchUrl = new URL('https://collectionapi.metmuseum.org/public/collection/v1/search')
+    const searchUrl = new URL('https://collectionapi.metmuseum.org/public/collection/v1.1/search')
     searchUrl.searchParams.set('q', query)
     searchUrl.searchParams.set('hasImages', 'true')
 
+    const capped = Math.min(limit, 8)
+    searchUrl.searchParams.set('limit', String(capped))
+    searchUrl.searchParams.set('offset', String((page - 1) * capped))
     const found = await getJson(searchUrl, signal)
     const ids = Array.isArray(found?.objectIDs) ? found.objectIDs : []
     if (!ids.length) return []
 
     // Cap the fan-out hard: this endpoint is one request per artwork.
-    const capped = Math.min(limit, 8)
-    const slice = ids.slice((page - 1) * capped, page * capped)
+    const slice = ids.slice(0, capped)
 
     const objects = await Promise.all(
       slice.map((id) =>
@@ -237,7 +238,7 @@ const met = {
 
     return objects.reduce((photos, item) => {
       const src = text(item?.primaryImageSmall) || text(item?.primaryImage)
-      if (!isUsable(src)) return photos
+      if (!item?.isPublicDomain || !isUsable(src)) return photos
 
       photos.push({
         id: `met:${item.objectID}`,
@@ -258,42 +259,4 @@ const met = {
   },
 }
 
-/**
- * Lorem Picsum — the floor. It cannot search, so these images are honestly
- * labelled as approximate; their only job is to keep the board from being empty
- * when every searchable provider is unreachable.
- */
-const picsum = {
-  id: 'picsum',
-  label: 'Lorem Picsum',
-  homepage: 'https://picsum.photos',
-  searchable: false,
-  async search(query, { limit = 12, page = 1 } = {}) {
-    return Array.from({ length: limit }, (_, index) => {
-      const seed = encodeURIComponent(`${query}-${page}-${index}`)
-      return {
-        id: `picsum:${seed}`,
-        provider: 'Lorem Picsum',
-        src: `https://picsum.photos/seed/${seed}/900/1200`,
-        full: `https://picsum.photos/seed/${seed}/1600/2000`,
-        alt: `Placeholder photograph for ${query}`,
-        title: 'Random photograph',
-        creator: 'Lorem Picsum',
-        sourceUrl: 'https://picsum.photos',
-        license: 'Unsplash licence',
-        licenseUrl: 'https://unsplash.com/license',
-        width: 900,
-        height: 1200,
-        approximate: true,
-      }
-    })
-  },
-}
-
-/** Searchable providers, in cascade order. */
 export const PROVIDERS = [openverse, artic, wikimedia, met]
-
-/** The no-network floor, used only once everything above has been exhausted. */
-export const FALLBACK_PROVIDER = picsum
-
-export const ALL_PROVIDERS = [...PROVIDERS, picsum]

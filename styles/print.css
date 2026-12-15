@@ -1,0 +1,68 @@
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+body > :not(#printBoard),
+body::before {
+  display: none !important;
+}
+html,
+body,
+#printBoard {
+  display: block;
+  background: white;
+  color: #222;
+  print-color-adjust: exact;
+}
+#printBoard h1 {
+  font:
+    24pt Newsreader,
+    serif;
+  margin: 0 0 3mm;
+  overflow-wrap: anywhere;
+}
+.printPalette {
+  display: flex;
+  gap: 2mm;
+  margin-bottom: 4mm;
+  font: 10pt monospace;
+}
+.printPalette span {
+  flex: 1;
+}
+.printGrid {
+  position: relative;
+  margin: auto;
+  break-inside: avoid;
+}
+.printGrid div {
+  position: absolute;
+  padding: 1mm;
+}
+.printGrid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.printGrid span {
+  position: absolute;
+  top: 1mm;
+  left: 1mm;
+  background: white;
+  padding: 1mm;
+  font-size: 8pt;
+}
+#printBoard section {
+  break-before: page;
+  font-size: 10pt;
+}
+#printBoard p {
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+  margin: 3mm 0;
+  color: #222;
+}
+#printBoard a {
+  display: block;
+  color: inherit;
+}

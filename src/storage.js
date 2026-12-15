@@ -58,3 +58,69 @@ export function pushRecent(query) {
   write(RECENT_KEY, JSON.stringify(next))
   return next
 }
+
+const LIBRARY = 'moodboard:library:v1'
+const DRAFT = 'moodboard:draft:v1'
+
+function valid(board) {
+  return (
+    board &&
+    typeof board.name === 'string' &&
+    typeof board.mix?.first === 'string' &&
+    typeof board.mix.second === 'string' &&
+    Number.isInteger(board.mix.weight) &&
+    board.mix.weight >= 0 &&
+    board.mix.weight <= 100 &&
+    Number.isInteger(board.page) &&
+    board.page > 0 &&
+    ['mosaic', 'grid'].includes(board.layout) &&
+    Array.isArray(board.tiles) &&
+    board.tiles.length === 12 &&
+    board.tiles.every(
+      (tile) =>
+        ['square', 'wide', 'tall', 'panorama'].includes(tile?.size) &&
+        typeof tile.photo?.id === 'string' &&
+        /^(https?:\/\/|assets\/\d+\.jpg$)/i.test(tile.photo.src) &&
+        (!tile.photo.full || /^https?:\/\//i.test(tile.photo.full)) &&
+        typeof tile.photo.title === 'string',
+    ) &&
+    (!board.colours ||
+      (Array.isArray(board.colours) && board.colours.every((c) => /^#[a-f0-9]{6}$/i.test(c))))
+  )
+}
+
+export function loadDraft() {
+  try {
+    const board = JSON.parse(read(DRAFT))
+    return valid(board) ? board : null
+  } catch {
+    return null
+  }
+}
+
+export function library() {
+  try {
+    const boards = JSON.parse(read(LIBRARY))
+    return Array.isArray(boards) ? boards.filter(valid) : []
+  } catch {
+    return []
+  }
+}
+
+// Report failed saves to the user. Never evict a collection to make room.
+function persist(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const saveDraft = (board) => persist(DRAFT, board)
+export const saveBoard = (board) => persist(LIBRARY, [board, ...library().filter((b) => b.id !== board.id)])
+export const deleteBoard = (id) =>
+  persist(
+    LIBRARY,
+    library().filter((board) => board.id !== id),
+  )

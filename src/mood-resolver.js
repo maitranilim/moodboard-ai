@@ -99,7 +99,7 @@ export function similarity(a, b) {
 /** Resolve a token straight through the id and alias tables. */
 function directHit(token) {
   if (MOOD_BY_ID.has(token)) return { id: token, type: /** @type {MatchType} */ ('exact') }
-  if (ALIASES[token]) return { id: ALIASES[token], type: /** @type {MatchType} */ ('alias') }
+  if (Object.hasOwn(ALIASES, token)) return { id: ALIASES[token], type: /** @type {MatchType} */ ('alias') }
   return null
 }
 
@@ -209,7 +209,7 @@ export function resolveMood(input) {
   })
 
   // 1-3: whole-query matches.
-  if (PHRASE_ALIASES[query]) return finish(PHRASE_ALIASES[query], 'phrase', 1)
+  if (Object.hasOwn(PHRASE_ALIASES, query)) return finish(PHRASE_ALIASES[query], 'phrase', 1)
   const whole = directHit(query) ?? directHit(query.replace(/ /g, ''))
   if (whole) return finish(whole.id, whole.type, 1)
 

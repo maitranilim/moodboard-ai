@@ -1,4 +1,4 @@
-import { PROVIDERS, FALLBACK_PROVIDER } from './providers.js'
+import { PROVIDERS, withTimeout } from './providers.js'
 import { relatedMoods } from './mood-resolver.js'
 
 /**
@@ -10,26 +10,16 @@ import { relatedMoods } from './mood-resolver.js'
  *   2. mood      — the curated search terms for the mood they resolved to
  *   3. related   — terms borrowed from the nearest neighbouring moods
  *   4. generic   — a broad aesthetic query, still a real search
- *   5. fallback  — Lorem Picsum, which needs no network round-trip and exists
- *                  only so the board is never empty
  *
- * Each step runs its providers in parallel and the walk stops as soon as the
- * board is full, so an exact hit on step 1 never pays for steps 2-5. The
- * deepest tier reached is reported back, which is how the UI can honestly say
- * "closest matches" instead of pretending it found what was asked for.
+ * Local alternatives are selected after the two mood pools have been combined.
  */
-
 /** @typedef {import('./providers.js').Photo} Photo */
 /** @typedef {import('./moods.js').Mood} Mood */
 
 const [openverse, artic, wikimedia, met] = PROVIDERS
 
 /** Broad queries used when a mood's own vocabulary runs dry. */
-const GENERIC_QUERIES = ['abstract texture', 'minimal still life', 'atmospheric landscape']
-
-/** How many images a full board wants, and the least it will render early. */
-export const TARGET_COUNT = 15
-const PARTIAL_THRESHOLD = 6
+const GENERIC_QUERIES = ['atmospheric landscape']
 
 /** Bounded in-memory cache, keyed by query + page. */
 const cache = new Map()
@@ -68,21 +58,18 @@ export function buildSearchPlan(resolution) {
     steps.push({ tier, query: trimmed, providers })
   }
 
-  // 1. Exactly what the visitor typed, before any interpretation.
-  add('verbatim', query, [openverse, artic])
-
-  // 2. The mood itself, then its curated terms.
-  add('mood', mood.id, [openverse, wikimedia])
-  mood.terms.forEach((term, index) => {
-    const providers =
-      index === 0 ? [openverse, artic] : index === 1 ? [openverse, wikimedia] : [openverse, met]
-    add('mood', term, providers)
-  })
-
-  // 3. Nearest neighbours — the "closest available" rung.
-  for (const neighbour of relatedMoods(mood, 4)) {
-    add('related', neighbour.terms[0], [openverse, artic])
-    add('related', neighbour.id, [openverse, wikimedia])
+  // Prefer the phrase over a broad alias (e.g. "golden hour" over "golden").
+  add('verbatim', query, [openverse, artic, wikimedia])
+  mood.terms.forEach((term, index) =>
+    add(
+      'mood',
+      term,
+      index === 0 ? [wikimedia, openverse] : index === 1 ? [wikimedia, artic] : [met, wikimedia],
+    ),
+  )
+  if (!query.includes(' ')) add('mood', mood.id, [openverse, wikimedia])
+  for (const neighbour of relatedMoods(mood, 1)) {
+    add('related', neighbour.terms[0], [wikimedia, openverse])
   }
 
   // 4. Still a real API search, just a broad one.
@@ -106,7 +93,7 @@ const GENERIC_TITLES = new Set([
 ])
 
 /** Keys used to spot the same image arriving from two providers. */
-function dedupeKeys(photo) {
+export function dedupeKeys(photo) {
   const src = photo.src.split('?')[0].toLowerCase()
   const title = photo.title
     .toLowerCase()
@@ -151,109 +138,32 @@ function interleave(photos) {
  * @param {AbortSignal} [options.signal]
  * @param {number} [options.count]
  * @param {number} [options.page]
- * @param {(photos: Photo[], meta: object) => void} [options.onPartial]
  */
-export async function collectImages(resolution, options = {}) {
-  const { signal, count = TARGET_COUNT, page = 1, onPartial } = options
-
-  const cacheKey = `${resolution.mood.id}|${resolution.query}|${page}|${count}`
-  const cached = cacheGet(cacheKey)
-  if (cached) return { ...cached, cached: true }
-
-  const plan = buildSearchPlan(resolution)
+export async function collectImages(resolution, { signal, count = 12, page = 1 } = {}) {
+  const key = JSON.stringify([resolution.query, page, count])
+  const cached = cacheGet(key)
+  if (cached) return cached
   const photos = []
   const taken = new Set()
-  const sources = new Set()
-  const failures = []
-  let firstTier = null
-  let deepestTier = 'verbatim'
-  let emittedPartial = false
-
-  const absorb = (batch) => {
-    for (const photo of batch) {
-      if (photos.length >= count) return
-      const keys = dedupeKeys(photo)
-      if (keys.some((key) => taken.has(key))) continue
-      keys.forEach((key) => taken.add(key))
-      photos.push(photo)
-      sources.add(photo.provider)
-    }
-  }
-
-  for (const step of plan) {
-    if (photos.length >= count) break
-    if (signal?.aborted) break
-
-    const remaining = count - photos.length
-    const perProvider = Math.max(6, Math.ceil(remaining / step.providers.length) + 4)
-
-    const settled = await Promise.allSettled(
-      step.providers.map((provider) => provider.search(step.query, { signal, limit: perProvider, page })),
+  const requestSignal = withTimeout(signal, 6500)
+  let widenedTo = 'verbatim'
+  for (const step of buildSearchPlan(resolution)) {
+    if (photos.length >= count || requestSignal.aborted) break
+    // Stable page sizes avoid overlap when earlier providers return fewer results.
+    const batches = await Promise.allSettled(
+      step.providers.map((p) => p.search(step.query, { signal: requestSignal, limit: 10, page })),
     )
-
-    let gained = 0
-    settled.forEach((result, index) => {
-      if (result.status !== 'fulfilled') {
-        failures.push({ provider: step.providers[index].id, query: step.query })
-        return
-      }
-      const before = photos.length
-      absorb(result.value)
-      gained += photos.length - before
-    })
-
-    if (gained > 0) {
-      deepestTier = step.tier
-      // The tier that produced the first results is the honest headline: later
-      // steps only top the board up and should not downgrade the message.
-      firstTier ??= step.tier
-    }
-
-    // Paint the first usable batch straight away rather than waiting for the
-    // board to fill — the remaining steps top it up behind the visitor's back.
-    if (!emittedPartial && onPartial && photos.length >= PARTIAL_THRESHOLD && photos.length < count) {
-      emittedPartial = true
-      onPartial(interleave([...photos]), { tier: firstTier, partial: true, sources: [...sources] })
+    const batch = interleave(batches.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])))
+    for (const photo of batch) {
+      const keys = dedupeKeys(photo)
+      if (keys.some((k) => taken.has(k))) continue
+      keys.forEach((k) => taken.add(k))
+      photos.push(photo)
+      widenedTo = step.tier
+      if (photos.length === count) break
     }
   }
-
-  // Every searchable provider came up empty (offline, blocked, or all down).
-  let usedFallback = false
-  if (photos.length < PARTIAL_THRESHOLD && !signal?.aborted) {
-    usedFallback = true
-    firstTier = 'fallback'
-    deepestTier = 'fallback'
-    absorb(await FALLBACK_PROVIDER.search(resolution.mood.id, { limit: count - photos.length, page }))
-  }
-
-  const result = {
-    photos: interleave(photos).slice(0, count),
-    tier: firstTier ?? 'fallback',
-    widenedTo: deepestTier,
-    sources: [...sources],
-    failures,
-    usedFallback,
-    cached: false,
-  }
-
-  if (result.photos.length && !signal?.aborted) cacheSet(cacheKey, result)
+  const result = { photos, widenedTo }
+  if (photos.length && !requestSignal.aborted) cacheSet(key, result)
   return result
-}
-
-/** Human-readable note about how far the search had to widen. */
-export function describeTier(tier, resolution) {
-  switch (tier) {
-    case 'verbatim':
-      return `Matched “${resolution.query}” directly`
-    case 'mood':
-      return `Matched the ${resolution.mood.id} palette`
-    case 'related':
-      return `No direct matches — showing the closest moods`
-    case 'generic':
-      return `Few matches for “${resolution.query}” — widened the search`
-    case 'fallback':
-      return `Image services unreachable — showing placeholders`
-    default:
-      return ''
-  }
 }

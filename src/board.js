@@ -1,116 +1,116 @@
-/**
- * Grid rendering.
- *
- * Tiles are plain buttons so the board is keyboard-navigable for free, and every
- * tile carries its own attribution — most of these images are CC-licensed and
- * credit is a condition of use, not a nicety.
- */
+import { frames } from './studio.js'
 
-/** @typedef {import('./providers.js').Photo} Photo */
-
-/** Per-image recovery: try the full-size URL, then a placeholder, then give up. */
-function attachFallback(img, photo, tile) {
-  const chain = [photo.full, `https://picsum.photos/seed/${encodeURIComponent(photo.id)}/900/1200`].filter(
-    (url) => url && url !== photo.src,
-  )
-  let attempt = 0
-
-  img.addEventListener('error', function onError() {
-    if (attempt < chain.length) {
-      img.src = chain[attempt]
-      attempt += 1
-      return
-    }
-    // Nothing loaded. A missing tile reads better than a broken one.
-    img.removeEventListener('error', onError)
-    tile.remove()
-  })
+export function icon(button, id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const use = document.createElementNS(svg.namespaceURI, 'use')
+  svg.setAttribute('aria-hidden', 'true')
+  use.setAttribute('href', 'assets/icons.svg#' + id)
+  svg.append(use)
+  button.querySelector('svg')?.remove()
+  button.prepend(svg)
 }
 
-/**
- * @param {Photo} photo
- * @param {number} index
- * @param {(photo: Photo, index: number) => void} onSelect
- */
-function createTile(photo, index, onSelect) {
-  const tile = document.createElement('article')
-  tile.className = 'tile tile--enter'
-  tile.style.setProperty('--index', String(Math.min(index, 12)))
-
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'tile__button'
-  button.setAttribute('aria-label', `Open “${photo.title}” by ${photo.creator}`)
-
-  const img = document.createElement('img')
-  img.src = photo.src
-  img.alt = photo.alt
-  img.decoding = 'async'
-  // The first row is above the fold on most viewports; the rest can wait.
-  img.loading = index < 6 ? 'eager' : 'lazy'
-  if (index < 3) img.setAttribute('fetchpriority', 'high')
-  if (photo.width) img.width = photo.width
-  if (photo.height) img.height = photo.height
-
-  img.addEventListener('load', () => tile.setAttribute('data-loaded', 'true'), { once: true })
-  attachFallback(img, photo, tile)
-  // A cached image may already be complete before the listener attached.
-  if (img.complete && img.naturalWidth > 0) tile.setAttribute('data-loaded', 'true')
-
-  const badge = document.createElement('span')
-  badge.className = 'tile__badge'
-  badge.textContent = photo.approximate ? 'Placeholder' : photo.provider
-
-  const caption = document.createElement('span')
-  caption.className = 'tile__caption'
-
-  const title = document.createElement('span')
-  title.className = 'tile__title'
-  title.textContent = photo.title
-
-  const credit = document.createElement('span')
-  credit.className = 'tile__credit'
-  credit.textContent = [photo.creator, photo.license].filter(Boolean).join(' · ')
-
-  caption.append(title, credit)
-  button.append(img, badge, caption)
-  button.addEventListener('click', () => onSelect(photo, index))
-  tile.append(button)
-
-  return tile
-}
-
-/**
- * Replace the grid's contents with a new set of photos.
- * @param {HTMLElement} grid
- * @param {Photo[]} photos
- * @param {{ onSelect: (photo: Photo, index: number) => void }} handlers
- */
-export function renderPhotos(grid, photos, { onSelect }) {
-  const fragment = document.createDocumentFragment()
-  photos.forEach((photo, index) => fragment.append(createTile(photo, index, onSelect)))
-  grid.replaceChildren(fragment)
-}
-
-/**
- * Placeholder tiles shown while the providers are being queried. They reserve
- * the board's height so the page does not jump when the real images land.
- * @param {HTMLElement} grid
- * @param {number} count
- */
-export function renderSkeletons(grid, count) {
-  const fragment = document.createDocumentFragment()
-  for (let index = 0; index < count; index += 1) {
-    const tile = document.createElement('div')
-    tile.className = 'tile tile--skeleton'
-    tile.style.animationDelay = `${index * 90}ms`
-    fragment.append(tile)
+export function createBoard(grid, handlers) {
+  const template = document.querySelector('#tile')
+  for (const button of template.content.querySelectorAll('[data-icon]')) icon(button, button.dataset.icon)
+  const narrow = matchMedia('(max-width: 760px)')
+  let board
+  function arrange() {
+    const columns = narrow.matches ? 2 : 4
+    const positions = frames(board.tiles, board.layout, columns)
+    grid.style.setProperty('--columns', columns)
+    positions.forEach(({ x, y, w, h }, i) => {
+      const tile = grid.children[i]
+      tile.style.gridColumn = x + 1 + ' / span ' + w
+      tile.style.gridRow = y + 1 + ' / span ' + h
+    })
   }
-  grid.replaceChildren(fragment)
-  grid.setAttribute('aria-busy', 'true')
-}
+  narrow.addEventListener('change', arrange)
 
-/** @param {HTMLElement} grid */
-export function clearBusy(grid) {
-  grid.removeAttribute('aria-busy')
+  // Use a dedicated touch handle so scrolling across photographs stays native.
+  function drag(event) {
+    if (event.button !== 0 || !event.isPrimary) return
+    const tile = event.target.closest('.tile')
+    if (
+      !tile ||
+      (event.pointerType !== 'mouse' && !event.target.closest('.grip')) ||
+      event.target.closest('.pin,.more')
+    )
+      return
+    const control = event.target.closest('button')
+    let target,
+      dragging = false
+    function move(e) {
+      if (e.pointerId !== event.pointerId) return
+      if (!dragging && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 7) return
+      dragging = true
+      control.setPointerCapture(event.pointerId)
+      tile.classList.add('dragging')
+      target?.classList.remove('drop')
+      target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tile')
+      if (target && target !== tile) target.classList.add('drop')
+    }
+    function end(e) {
+      if (e.pointerId !== event.pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      tile.classList.remove('dragging')
+      target?.classList.remove('drop')
+      if (!dragging || e.type === 'pointercancel') return
+      // Prevent the click that follows pointerup from opening the lightbox.
+      const block = (e) => e.stopImmediatePropagation()
+      grid.addEventListener('click', block, { capture: true, once: true })
+      setTimeout(() => grid.removeEventListener('click', block, true), 0)
+      if (tile.isConnected && target && target !== tile)
+        handlers.move(+tile.dataset.index, +target.dataset.index)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+  grid.addEventListener('pointerdown', drag)
+  grid.addEventListener('dragstart', (event) => event.preventDefault())
+
+  function render(next) {
+    const last = board
+    board = next
+    const nodes = board.tiles.map(({ photo, pinned }, i) => {
+      if (last?.tiles[i] === board.tiles[i]) return grid.children[i]
+      const node = template.content.firstElementChild.cloneNode(true)
+      node.dataset.index = i
+      const img = node.querySelector('img')
+      const open = node.querySelector('.open')
+      const pin = node.querySelector('.pin')
+      const edit = () => handlers.edit(i)
+      img.alt = photo.alt
+      img.onerror = () => {
+        if (!node.isConnected) return
+        if (photo.full && img.getAttribute('src') !== photo.full) {
+          img.src = photo.full
+          return
+        }
+        img.onerror = null
+        handlers.failed(i, photo)
+      }
+      img.src = photo.src
+      node.querySelector('.caption').textContent = photo.creator + ' · ' + photo.license
+      open.setAttribute('aria-label', 'Open ' + photo.title + ' by ' + photo.creator)
+      open.onclick = () => handlers.open(i)
+      pin.setAttribute('aria-pressed', String(pinned))
+      pin.title = pinned ? 'Unpin image' : 'Pin image'
+      pin.setAttribute('aria-label', pin.title)
+      pin.onclick = () => handlers.pin(i)
+      node.querySelector('.more').onclick = edit
+      node.querySelector('.grip').onclick = edit
+      return node
+    })
+    nodes.forEach((node, i) => {
+      const current = grid.children[i]
+      if (!current) grid.append(node)
+      else if (current !== node) current.replaceWith(node)
+    })
+    arrange()
+  }
+  return render
 }
