@@ -139,9 +139,13 @@ test('Export a real PNG and a print view with linked credits', async (t) => {
   })
   await p.click('#exportBtn')
   await p.click('#pdf')
+  await p.waitForFunction(() => document.querySelectorAll('#printBoard img').length === 12)
   assert.equal(await p.locator('#printBoard img').count(), 12)
   assert.equal(await p.locator('#printBoard a[href]').count(), 24)
-  assert.ok((await p.pdf({ preferCSSPageSize: true })).length > 100000)
+  const pdf = await p.pdf({ preferCSSPageSize: true })
+  assert.ok(pdf.length > 100000)
+  assert.equal(pdf.toString('latin1').match(/\/Subtype\s*\/Image\b/g)?.length, 12)
+  await p.waitForFunction(() => document.querySelectorAll('#moodGrid img').length === 12)
 })
 
 test('Mobile keyboard search, theme, cancellation and corrupt storage recovery', async (t) => {

@@ -130,6 +130,7 @@ export async function download(board, colours) {
 // the composition, followed by as many pages of linked credits as needed.
 export function printBoard(board, colours) {
   const root = document.querySelector('#printBoard')
+  if (root.hasChildNodes()) return
   const title = document.createElement('h1')
   title.textContent = board.name
   const strip = document.createElement('div')
@@ -159,10 +160,9 @@ export function printBoard(board, colours) {
       width: w * 25 + '%',
       height: (h * 100) / rows + '%',
     })
-    const img = document.createElement('img')
-    img.src = document.querySelector('#moodGrid').children[i].querySelector('img').src
-    img.alt = photo.title
-    img.referrerPolicy = 'no-referrer'
+    // beforeprint is synchronous. Reuse the decoded image rather than
+    // starting a second request that might finish after the page is captured.
+    const img = document.querySelector('#moodGrid').children[i].querySelector('img')
     const num = document.createElement('span')
     num.textContent = i + 1
     cell.append(img, num)
@@ -177,4 +177,13 @@ export function printBoard(board, colours) {
     credits.append(p)
   })
   root.replaceChildren(title, strip, grid, credits)
+}
+
+export function restoreBoard() {
+  const root = document.querySelector('#printBoard')
+  const buttons = document.querySelectorAll('#moodGrid .open')
+  root.querySelectorAll('img').forEach((img, i) => {
+    if (!buttons[i].querySelector('img')) buttons[i].prepend(img)
+  })
+  root.replaceChildren()
 }

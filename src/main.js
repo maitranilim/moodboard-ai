@@ -16,7 +16,7 @@ import {
   saveBoard,
   deleteBoard,
 } from './storage.js'
-import { download, printBoard, extract } from './export.js'
+import { download, printBoard, restoreBoard, extract } from './export.js'
 
 const $ = (id) => document.getElementById(id)
 let board = loadDraft() ?? starter()
@@ -417,12 +417,22 @@ $('png').onclick = async () => {
     $('png').disabled = false
   }
 }
-$('pdf').onclick = () => {
-  $('export').close()
-  window.print()
+$('pdf').onclick = async () => {
+  $('pdf').disabled = true
+  $('exportStatus').textContent = 'Preparing images…'
+  try {
+    await Promise.all([...document.querySelectorAll('#moodGrid img')].map((img) => img.decode()))
+    if (!$('export').open) return
+    $('export').close()
+    window.print()
+  } catch {
+    $('exportStatus').textContent = 'An image is still loading. Try printing again in a moment.'
+  } finally {
+    $('pdf').disabled = false
+  }
 }
 window.onbeforeprint = () => printBoard(board, colours())
-window.onafterprint = () => $('printBoard').replaceChildren()
+window.onafterprint = restoreBoard
 
 function navigate() {
   const mix = fromHash(location.hash)
