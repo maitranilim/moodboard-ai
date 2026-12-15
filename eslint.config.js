@@ -25,7 +25,7 @@ export default [
   },
   // The build tooling itself runs in Node, not the browser.
   {
-    files: ['eslint.config.js'],
+    files: ['eslint.config.js', 'tests/*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   prettier,

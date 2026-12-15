@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+ <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+ <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+ <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></symbol>
+ <symbol id="folder" viewBox="0 0 24 24"><path d="M4 5h5l2 2h9q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM2 10h20"/></symbol>
+ <symbol id="bookmark" viewBox="0 0 24 24"><path d="M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5Z"/></symbol>
+ <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></symbol>
+ <symbol id="mix" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+ <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 5h2C12 5 12 19 19 19h2m-3-3 3 3-3 3M3 19h2c2.1 0 3.5-1.8 4.8-4M14 9c1-2 3-4 5-4h2m-3-3 3 3-3 3"/></symbol>
+ <symbol id="dropper" viewBox="0 0 24 24"><path d="M10 6l8 8m-6-6 4-4a3 3 0 0 1 4 4l-4 4M11 7 3.5 14.5l.2 3.6L2 22l4-1.8 3.5.3L17 13"/></symbol>
+ <symbol id="mosaic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="10" rx="1"/><rect x="14" y="3" width="7" height="6" rx="1"/><rect x="3" y="17" width="7" height="4" rx="1"/><rect x="14" y="13" width="7" height="8" rx="1"/></symbol>
+ <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+ <symbol id="pin" viewBox="0 0 24 24"><path d="m14 3 7 7-3 1-4 5v4L4 10h4l5-4Zm-5 12-6 6"/></symbol>
+ <symbol id="edit" viewBox="0 0 24 24"><path d="m4 15-1 6 6-1L21 8a3.5 3.5 0 0 0-5-5ZM14 5l5 5"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+ <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3.6" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+ <symbol id="grip" viewBox="0 0 24 24"><path stroke-width="3.5" d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"/></symbol>
+ <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+ <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+ <symbol id="undo" viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M3 9h11a5 5 0 1 1 0 10H9"/></symbol>
+ <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M5 6l1 15h12l1-15M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
+</svg>

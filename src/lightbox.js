@@ -22,15 +22,19 @@ export function createLightbox(elements) {
     index = (position + photos.length) % photos.length
     const photo = photos[index]
 
+    image.onerror = () => {
+      image.onerror = null
+      image.src = photo.src
+    }
     image.src = photo.full || photo.src
     image.alt = photo.alt
     title.textContent = photo.title
     meta.textContent = [photo.creator, photo.provider, photo.license].filter(Boolean).join(' · ')
 
-    source.href = photo.sourceUrl || photo.full || photo.src
+    source.href = /^https?:\/\//i.test(photo.sourceUrl) ? photo.sourceUrl : photo.src
     source.textContent = photo.sourceUrl ? `View on ${photo.provider}` : 'Open image'
 
-    if (photo.licenseUrl) {
+    if (/^https?:\/\//i.test(photo.licenseUrl)) {
       license.href = photo.licenseUrl
       license.textContent = `${photo.license || 'Licence'} details`
       license.hidden = false
@@ -75,6 +79,7 @@ export function createLightbox(elements) {
 
   // Drop the image on close so a large file is not held in memory.
   dialog.addEventListener('close', () => {
+    image.onerror = null
     image.removeAttribute('src')
   })
 
